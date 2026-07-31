@@ -26,7 +26,8 @@
 extern crate core;
 
 pub use stabby_abi::{
-    assert_unchecked, dynptr, export, import, stabby, unreachable_unchecked, vtmacro as vtable,
+    assert_unchecked, dynptr, dynref_static, export, import, stabby, unreachable_unchecked,
+    vtmacro as vtable,
 };
 
 pub use stabby_abi as abi;

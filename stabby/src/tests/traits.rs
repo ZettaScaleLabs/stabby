@@ -240,3 +240,40 @@ fn async_trait() {
     }
     check(Box::new(read_task).into(), Box::new(write_task).into())
 }
+
+// `dynref_static!` reads `IConstConstructor::VTABLE`, which needs 1.78 or nightly.
+#[rustversion::since(1.78)]
+#[test]
+fn dynref_static_macro() {
+    type Vt = stabby::vtable!(MyTrait2 + Send + Sync);
+    type Ref = stabby::DynRef<'static, Vt>;
+    #[derive(Clone, Copy)]
+    struct Zst;
+    impl MyTrait2 for Zst {
+        extern "C" fn do_stuff2(&self) -> u8 {
+            9
+        }
+    }
+    static D: Ref = stabby::dynref_static!(Zst as Vt);
+    assert_eq!(D.do_stuff2(), 9);
+}
+
+// `from_static_with_vtable` is a `const fn`: a `DynRef` can be built in a
+// `const` item, not just a `static` one.
+#[rustversion::since(1.78)]
+#[test]
+fn dynref_from_static_with_vtable_is_const() {
+    type Vt = stabby::vtable!(MyTrait2);
+    #[derive(Clone, Copy)]
+    struct Zst;
+    impl MyTrait2 for Zst {
+        extern "C" fn do_stuff2(&self) -> u8 {
+            9
+        }
+    }
+    static POINTEE: Zst = Zst;
+    static VTABLE: Vt = <Vt as stabby::abi::vtable::IConstConstructor<'static, Zst>>::VTABLE;
+    const D: stabby::DynRef<'static, Vt> =
+        stabby::DynRef::from_static_with_vtable(&POINTEE, &VTABLE);
+    assert_eq!(D.do_stuff2(), 9);
+}
