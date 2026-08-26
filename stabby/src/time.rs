@@ -1,3 +1,6 @@
+// `AtomicDuration` below needs 64-bit atomics, which don't exist on targets
+// without native support for them (e.g. most 32-bit embedded targets).
+#[cfg(target_has_atomic = "64")]
 use core::sync::atomic::{AtomicI64, Ordering};
 
 /// A stable equivalent to [`core::time::Duration`]
@@ -110,13 +113,22 @@ impl From<Duration> for core::time::Duration {
 /// A signed [`Duration`] represented as a single [`AtomicI64`], allowing to change its value atomically.
 ///
 /// Its resolution is 1μs, and the maximum encodable duration is 278737 years.
+///
+/// Only available on targets with native 64-bit atomics (`std`-supporting
+/// targets always qualify).
+#[cfg(target_has_atomic = "64")]
 #[crate::stabby]
 pub struct AtomicDuration {
     t: AtomicI64,
 }
+#[cfg(target_has_atomic = "64")]
 const SHIFT: i64 = 20;
+#[cfg(target_has_atomic = "64")]
 const MASK: i64 = 0xfffff;
 /// A sign to be paired with a [`Duration`].
+///
+/// Not tied to atomics: available on every target, so the type doesn't
+/// disappear from the API on targets without native 64-bit atomics.
 #[crate::stabby]
 #[repr(u8)]
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,6 +139,7 @@ pub enum Sign {
     /// -
     Negative,
 }
+#[cfg(target_has_atomic = "64")]
 impl AtomicDuration {
     /// # Panics
     /// If `t == i64::MIN`
@@ -180,10 +193,12 @@ impl AtomicDuration {
     }
 }
 
-#[cfg(feature = "std")]
+// `std`-supporting targets always have native 64-bit atomics, which this
+// module's `AtomicDuration`-based types need.
+#[cfg(all(feature = "std", target_has_atomic = "64"))]
 pub use impls::{AtomicInstant, Instant, SystemTime};
 
-#[cfg(feature = "std")]
+#[cfg(all(feature = "std", target_has_atomic = "64"))]
 mod impls {
     use super::{AtomicDuration, Duration};
     use core::sync::atomic::Ordering;
