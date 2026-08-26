@@ -1,3 +1,6 @@
+// `AtomicDuration` below needs 64-bit atomics, which don't exist on targets
+// without native support for them (e.g. most 32-bit embedded targets).
+#[cfg(target_has_atomic = "64")]
 use core::sync::atomic::{AtomicI64, Ordering};
 
 /// A stable equivalent to [`core::time::Duration`]
@@ -110,13 +113,23 @@ impl From<Duration> for core::time::Duration {
 /// A signed [`Duration`] represented as a single [`AtomicI64`], allowing to change its value atomically.
 ///
 /// Its resolution is 1μs, and the maximum encodable duration is 278737 years.
+///
+/// Only available on targets with native 64-bit atomics, which `std` support
+/// doesn't imply: 32-bit `std` targets such as `armv5te-unknown-linux-gnueabi`
+/// don't have them either.
+#[cfg(target_has_atomic = "64")]
 #[crate::stabby]
 pub struct AtomicDuration {
     t: AtomicI64,
 }
+#[cfg(target_has_atomic = "64")]
 const SHIFT: i64 = 20;
+#[cfg(target_has_atomic = "64")]
 const MASK: i64 = 0xfffff;
 /// A sign to be paired with a [`Duration`].
+///
+/// Not tied to atomics: available on every target, so the type doesn't
+/// disappear from the API on targets without native 64-bit atomics.
 #[crate::stabby]
 #[repr(u8)]
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,6 +140,7 @@ pub enum Sign {
     /// -
     Negative,
 }
+#[cfg(target_has_atomic = "64")]
 impl AtomicDuration {
     /// # Panics
     /// If `t == i64::MIN`
@@ -180,14 +194,23 @@ impl AtomicDuration {
     }
 }
 
+// `Instant` and `SystemTime` are plain `Duration`s, so they only need `std`. `std` support
+// doesn't imply 64-bit atomics (`armv5te-unknown-linux-gnueabi` is a `std` target without
+// them), and dropping the two time types along with `AtomicInstant` would be gratuitous.
+#[cfg(all(feature = "std", target_has_atomic = "64"))]
+pub use impls::AtomicInstant;
 #[cfg(feature = "std")]
-pub use impls::{AtomicInstant, Instant, SystemTime};
+pub use impls::{Instant, SystemTime};
 
 #[cfg(feature = "std")]
 mod impls {
-    use super::{AtomicDuration, Duration};
-    use core::sync::atomic::Ordering;
+    use super::Duration;
     use std::time::UNIX_EPOCH;
+
+    #[cfg(target_has_atomic = "64")]
+    use super::AtomicDuration;
+    #[cfg(target_has_atomic = "64")]
+    use core::sync::atomic::Ordering;
     /// A stable equivalent to [`std::time::SystemTime`].
     /// # Stability
     /// It is always represented as a duration since [`std::time::UNIX_EPOCH`].
@@ -314,8 +337,12 @@ mod impls {
     }
 
     /// An [`Instant`] stored as an [`AtomicDuration`] since [`Instant::zero`]
+    ///
+    /// Only available on targets with native 64-bit atomics.
+    #[cfg(target_has_atomic = "64")]
     #[crate::stabby]
     pub struct AtomicInstant(pub(crate) AtomicDuration);
+    #[cfg(target_has_atomic = "64")]
     impl AtomicInstant {
         /// Measure the current time into a new [`AtomicInstant`].
         pub fn now() -> Self {
