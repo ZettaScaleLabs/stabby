@@ -240,3 +240,46 @@ fn async_trait() {
     }
     check(Box::new(read_task).into(), Box::new(write_task).into())
 }
+
+#[test]
+fn noreturn_fn_pointers_are_stable() {
+    // `fn(..) -> !` impls, without which a trait method returning `!` can't
+    // appear in a vtable. The functions are never called.
+    fn is_stable<T: stabby::IStable>(_: T) {}
+    extern "C" fn zero() -> ! {
+        loop {
+            core::hint::spin_loop()
+        }
+    }
+    unsafe extern "C" fn two(_: u8, _: u16) -> ! {
+        loop {
+            core::hint::spin_loop()
+        }
+    }
+    is_stable(zero as extern "C" fn() -> !);
+    is_stable(two as unsafe extern "C" fn(u8, u16) -> !);
+}
+
+#[test]
+fn noreturn_trait_method() {
+    #[stabby::stabby(checked)]
+    trait Fatal {
+        extern "C" fn id(&self) -> u8;
+        extern "C" fn fatal(&self) -> !;
+    }
+    struct Impl;
+    impl Fatal for Impl {
+        extern "C" fn id(&self) -> u8 {
+            7
+        }
+        extern "C" fn fatal(&self) -> ! {
+            loop {
+                core::hint::spin_loop()
+            }
+        }
+    }
+    // Building the DynRef requires the vtable holding the `fn(..) -> !` entry,
+    // and calling through it proves the rest of the vtable stayed intact.
+    let dynref = <stabby::dynptr!(&'_ dyn Fatal)>::from(&Impl);
+    assert_eq!(dynref.id(), 7);
+}

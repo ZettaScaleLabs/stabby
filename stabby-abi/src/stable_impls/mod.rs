@@ -810,101 +810,36 @@ unsafe impl<Ok: IStable, Err: IStable, T> IStable
     const ID: u64 = crate::report::gen_id(Self::REPORT);
 }
 
-struct NameAggregator<L: IStable, R: IStable>(core::marker::PhantomData<(L, R)>);
-// SAFETY: Automatic checks verify this.
-unsafe impl<L: IStable, R: IStable> IStable for NameAggregator<L, R> {
-    type Size = U0;
-    type Align = U1;
-    type ForbiddenValues = End;
-    type UnusedBits = End;
-    type HasExactlyOneNiche = B0;
-    type ContainsIndirections = B0;
-    #[cfg(feature = "experimental-ctypes")]
-    type CType = ();
-    const REPORT: &'static report::TypeReport = &report::TypeReport {
-        name: Str::new("signature"),
-        module: Str::new("stabby"),
-        fields: StableLike::new(Some(&report::FieldReport {
-            name: Str::new("_"),
-            ty: L::REPORT,
-            next_field: StableLike::new(Some(&report::FieldReport {
-                name: Str::new("_"),
-                ty: R::REPORT,
-                next_field: StableLike::new(None),
-            })),
-        })),
-        version: 0,
-        tyty: report::TyTy::Struct,
-    };
-    const ID: u64 = crate::report::gen_id(Self::REPORT);
-}
-macro_rules! union {
-    ($head: ident,) => {
-        $head
-    };
-    ($head: ident, $($tail: ident,)*) => {
-        NameAggregator<$head, union!($($tail,)*)>
-    };
-}
-
 macro_rules! fnstable {
+    (@oneimpl
+        { $($impl_bounds:tt)* }
+        { $($calling_convention:tt)* }
+        $calling_convention_str:literal
+        { $($arg_list:tt)* } -> $return_type:ty;
+        @sameas $sameas:ty
+    ) => {
+        // SAFETY: Automatic checks verify this.
+        unsafe impl $($impl_bounds)* IStable for $($calling_convention)* fn($($arg_list)*) -> $return_type {
+            same_as!(core::num::NonZeroUsize, $calling_convention_str, $sameas);
+            type HasExactlyOneNiche = B1;
+            type ContainsIndirections = B1;
+        }
+    };
+    (@allimpls { $($impl_bounds:tt)* } { $($arg_list:tt)* } -> $return_type:ty; @sameas $sameas:ty) => {
+        fnstable!(@oneimpl { $($impl_bounds)* } { extern "C" } "extern \"C\" fn" { $($arg_list)* } -> $return_type; @sameas $sameas);
+        fnstable!(@oneimpl { $($impl_bounds)* } { unsafe extern "C" } "unsafe extern \"C\" fn" { $($arg_list)* } -> $return_type; @sameas $sameas);
+        #[rustversion::since(1.71)]
+        fnstable!(@oneimpl { $($impl_bounds)* } { extern "C-unwind" } "extern \"C-unwind\" fn" { $($arg_list)* } -> $return_type; @sameas $sameas);
+        #[rustversion::since(1.71)]
+        fnstable!(@oneimpl { $($impl_bounds)* } { unsafe extern "C-unwind" } "unsafe extern \"C-unwind\" fn" { $($arg_list)* } -> $return_type; @sameas $sameas);
+    };
     (-> $o: ident) => {
-        // SAFETY: Automatic checks verify this.
-        unsafe impl<$o: IStable > IStable for extern "C" fn() -> $o {
-            same_as!(core::num::NonZeroUsize, "extern \"C\" fn", $o);
-            type HasExactlyOneNiche = B1;
-            type ContainsIndirections = B1;
-        }
-        // SAFETY: Automatic checks verify this.
-        unsafe impl<$o: IStable > IStable for unsafe extern "C" fn() -> $o {
-            same_as!(core::num::NonZeroUsize, "unsafe extern \"C\" fn", $o);
-            type HasExactlyOneNiche = B1;
-            type ContainsIndirections = B1;
-        }
-        #[rustversion::since(1.71)]
-        // SAFETY: Automatic checks verify this.
-        unsafe impl<$o: IStable > IStable for extern "C-unwind" fn() -> $o {
-            same_as!(core::num::NonZeroUsize, "extern \"C-unwind\" fn", $o);
-            type HasExactlyOneNiche = B1;
-            type ContainsIndirections = B1;
-        }
-        #[rustversion::since(1.71)]
-        // SAFETY: Automatic checks verify this.
-        unsafe impl<$o: IStable > IStable for unsafe extern "C-unwind" fn() -> $o {
-            same_as!(core::num::NonZeroUsize, "unsafe extern \"C-unwind\" fn", $o);
-            type HasExactlyOneNiche = B1;
-            type ContainsIndirections = B1;
-        }
+        fnstable!(@allimpls { < $o: IStable > } { } -> $o; @sameas $o);
+        fnstable!(@allimpls { } { } -> !; @sameas ());
     };
     ($t: ident, $($tt: ident, )* -> $o: ident) => {
-        // SAFETY: Automatic checks verify this.
-        unsafe impl< $o , $t, $($tt,)* > IStable for extern "C" fn($t, $($tt,)*) -> $o
-        where $o : IStable, $t: IStable, $($tt: IStable,)* {
-            same_as!(core::num::NonZeroUsize, "extern \"C\" fn", union!($o, $t, $($tt,)*));
-            type HasExactlyOneNiche = B1;
-            type ContainsIndirections = B1;
-        }
-        // SAFETY: Automatic checks verify this.
-        unsafe impl< $o : IStable, $t: IStable, $($tt: IStable,)* > IStable for unsafe extern "C" fn($t, $($tt,)*) -> $o {
-            same_as!(core::num::NonZeroUsize, "unsafe extern \"C\" fn", union!($o, $t, $($tt,)*));
-            type HasExactlyOneNiche = B1;
-            type ContainsIndirections = B1;
-        }
-        #[rustversion::since(1.71)]
-        // SAFETY: Automatic checks verify this.
-        unsafe impl< $o , $t, $($tt,)* > IStable for extern "C-unwind" fn($t, $($tt,)*) -> $o
-        where $o : IStable, $t: IStable, $($tt: IStable,)* {
-            same_as!(core::num::NonZeroUsize, "extern \"C-unwind\" fn", union!($o, $t, $($tt,)*));
-            type HasExactlyOneNiche = B1;
-            type ContainsIndirections = B1;
-        }
-        #[rustversion::since(1.71)]
-        // SAFETY: Automatic checks verify this.
-        unsafe impl< $o : IStable, $t: IStable, $($tt: IStable,)* > IStable for unsafe extern "C-unwind" fn($t, $($tt,)*) -> $o {
-            same_as!(core::num::NonZeroUsize, "unsafe extern \"C-unwind\" fn", union!($o, $t, $($tt,)*));
-            type HasExactlyOneNiche = B1;
-            type ContainsIndirections = B1;
-        }
+        fnstable!(@allimpls { < $o: IStable, $t: IStable, $($tt: IStable,)* > } { $t, $($tt,)* } -> $o; @sameas $o);
+        fnstable!(@allimpls { < $t: IStable, $($tt: IStable,)* > } { $t, $($tt,)* } -> !; @sameas ());
         fnstable!($($tt,)* -> $o);
     };
 }

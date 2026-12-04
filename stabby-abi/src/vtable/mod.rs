@@ -45,6 +45,8 @@ pub trait IConstConstructor<'a, Source>: 'a + Copy {
 pub use internal::{VTableRegistry, VtBtree, VtVec};
 
 #[cfg(not(stabby_default_alloc = "disabled"))]
+// Nightly uses `VTABLE_REF`; the registry is then only exported with `test`.
+#[rustversion::attr(nightly, allow(dead_code))]
 pub(crate) mod internal {
     use crate::alloc::{boxed::BoxedSlice, collections::arc_btree::AtomicArcBTreeSet};
     use core::ptr::NonNull;
