@@ -310,11 +310,17 @@ unsafe impl<
 ///
 /// This is typically used in combination with [`StableLike`], for example in vtables to mark function
 /// pointers as stable only if all of their arguments are stable.
+///
+/// `Cond` is only a type-level witness (see the [`IStable`] bound below). It is stored as
+/// `PhantomData<fn() -> Cond>` so that `Send`/`Sync` of [`StableIf`] follow `T` alone —
+/// not `Cond`. A plain `PhantomData<Cond>` would incorrectly make vtables `!Sync` whenever a
+/// method signature mentions `*mut _` / `*const _`, even though those appear only inside
+/// function-pointer types (which are themselves `Send + Sync`).
 #[repr(C)]
 pub struct StableIf<T, Cond> {
     /// The actual value
     pub value: T,
-    marker: core::marker::PhantomData<Cond>,
+    marker: core::marker::PhantomData<fn() -> Cond>,
 }
 impl<T: Clone, Cond> Clone for StableIf<T, Cond> {
     fn clone(&self) -> Self {

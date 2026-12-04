@@ -26,6 +26,19 @@ pub struct AnonymRef<'a> {
     /// A marker to indicate the lifetime of the reference.
     pub _marker: core::marker::PhantomData<&'a ()>,
 }
+
+impl AnonymRef<'static> {
+    /// Create an anonymized reference from a static reference.
+    pub const fn from_static<T>(value: &'static T) -> Self {
+        // SAFETY: the pointer to value is in fact non-null
+        let ptr = unsafe { NonNull::new_unchecked(value as *const T as *mut ()) };
+        Self {
+            ptr,
+            _marker: core::marker::PhantomData,
+        }
+    }
+}
+
 impl<T> From<&T> for AnonymRef<'_> {
     fn from(value: &T) -> Self {
         Self {
@@ -176,6 +189,20 @@ pub struct DynRef<'a, Vt: 'static> {
     unsend: core::marker::PhantomData<*mut ()>,
 }
 
+impl<Vt: Copy + 'static> DynRef<'static, Vt> {
+    /// Create a dynamic reference from a static reference and an explicit vtable.
+    ///
+    /// Prefer [`crate::dynref_static`] in `static` initializers; on stable Rust the
+    /// vtable reference must live in a real `static` (see that macro).
+    pub const fn from_static_with_vtable<T>(value: &'static T, vtable: &'static Vt) -> Self {
+        Self {
+            ptr: AnonymRef::from_static(value),
+            vtable,
+            unsend: core::marker::PhantomData,
+        }
+    }
+}
+
 impl<'a, Vt: Copy + 'a> DynRef<'a, Vt> {
     /// Access the data pointer.
     pub const fn ptr(&self) -> AnonymRef<'a> {
@@ -224,6 +251,37 @@ impl<'a, Vt: Copy + 'a> DynRef<'a, Vt> {
         (self.report() == T::REPORT).then(|| unsafe { self.ptr.cast().as_ref() })
     }
 }
+
+/// Construct a [`DynRef`]`<'static, $vt>` suitable for `static`/`const` initializers.
+///
+/// The vtable type `$vt` is the trait layout (`vtable!(Trait + Send + Sync)`); the
+/// pointee `$pointee` is a unit-struct path whose methods fill that layout.
+///
+/// ```ignore
+/// type ApiVt = stabby::vtable!(MyTrait + Send + Sync);
+/// type ApiRef = stabby::DynRef<'static, ApiVt>;
+/// struct MyImpl;
+/// impl MyTrait for MyImpl { ... }
+///
+/// static API: ApiRef = stabby::dynref_static!(MyImpl as ApiVt);
+/// ```
+///
+/// # MSRV
+///
+/// Requires Rust 1.78 or nightly: the macro reads `IConstConstructor::VTABLE`,
+/// which only exists once vtables can be built in `const` context. On older
+/// compilers, build the vtable yourself and use
+/// [`DynRef::from_static_with_vtable`].
+#[macro_export]
+macro_rules! dynref_static {
+    ($pointee:path as $vt:ty) => {{
+        static __STABBY_POINTEE: $pointee = $pointee;
+        static __STABBY_VTABLE: $vt =
+            <$vt as $crate::vtable::IConstConstructor<'static, $pointee>>::VTABLE;
+        $crate::DynRef::<$vt>::from_static_with_vtable(&__STABBY_POINTEE, &__STABBY_VTABLE)
+    }};
+}
+
 #[stabby::stabby]
 /// A stable trait object (or a stable `&mut dyn`)
 pub struct Dyn<'a, P: IPtrOwned + 'a, Vt: HasDropVt + 'static> {
