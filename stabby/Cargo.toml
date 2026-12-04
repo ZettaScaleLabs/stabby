@@ -49,7 +49,7 @@ stabby-abi = { workspace = true, features = ["test"] }
 
 [package.metadata.docs.rs]
 all-features = true
-rustc-args = ["--cfg", "docsrs"]
+rustdoc-args = ["--cfg", "docsrs"]
 
 [[bench]]
 name = "dynptr"

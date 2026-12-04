@@ -123,6 +123,7 @@ fn main() {
         .max(10);
     tuples(max_tuple).expect("Couldn't generate `tuples.rs`");
     println!("cargo:rustc-check-cfg=cfg(stabby_nightly, values(none()))");
+    println!("cargo:rustc-check-cfg=cfg(docsrs, values(none()))");
     println!(
         r#"cargo:rustc-check-cfg=cfg(stabby_default_alloc, values("RustAlloc", "LibcAlloc", "disabled"))"#
     );
@@ -141,6 +142,14 @@ fn main() {
         } else {
             println!(r#"cargo:rustc-cfg=stabby_default_alloc="disabled""#);
         }
+    }
+    // docs.rs sets `DOCS_RS` for every build script it runs. Setting the cfg here
+    // rather than through `[package.metadata.docs.rs] rustc-args` keeps it scoped to
+    // this crate: `rustc-args` becomes global `RUSTFLAGS`, which makes dependencies
+    // take their own docs-only code paths (serde does, and its derives then emit
+    // paths that don't resolve).
+    if std::env::var_os("DOCS_RS").is_some() {
+        println!("cargo:rustc-cfg=docsrs");
     }
     if let Channel::Nightly = version_meta()
         .expect("Couldn't detect rustc channel")

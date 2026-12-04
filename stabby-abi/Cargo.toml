@@ -60,4 +60,4 @@ rand = { workspace = true }
 rustc_version = "0.4.1"
 
 [package.metadata.docs.rs]
-rustc-args = ["--cfg", "docsrs"]
+rustdoc-args = ["--cfg", "docsrs"]
