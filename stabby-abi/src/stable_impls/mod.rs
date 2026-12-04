@@ -604,6 +604,11 @@ unsafe impl IStable for core::sync::atomic::AtomicI32 {
 }
 check!(core::sync::atomic::AtomicI32);
 // SAFETY: Automatic checks verify this.
+// `AtomicI64`/`AtomicU64` don't exist in `core::sync::atomic` on targets
+// without native 64-bit atomics (e.g. most 32-bit embedded targets), so
+// these impls (and the corresponding `AtomicU64` one below) are gated on
+// `target_has_atomic = "64"`.
+#[cfg(target_has_atomic = "64")]
 unsafe impl IStable for core::sync::atomic::AtomicI64 {
     type Size = U8;
     type Align = expr_to_type!(core::mem::align_of::<Self>());
@@ -615,6 +620,7 @@ unsafe impl IStable for core::sync::atomic::AtomicI64 {
     type CType = <Self::Align as Alignment>::AsUint;
     primitive_report!("core::sync::atomic::AtomicI64");
 }
+#[cfg(target_has_atomic = "64")]
 check!(core::sync::atomic::AtomicI64);
 // SAFETY: Automatic checks verify this.
 unsafe impl IStable for core::sync::atomic::AtomicIsize {
@@ -645,6 +651,7 @@ unsafe impl IStable for core::sync::atomic::AtomicU32 {
 }
 check!(core::sync::atomic::AtomicU32);
 // SAFETY: Automatic checks verify this.
+#[cfg(target_has_atomic = "64")]
 unsafe impl IStable for core::sync::atomic::AtomicU64 {
     same_as!(
         core::sync::atomic::AtomicI64,
@@ -653,6 +660,7 @@ unsafe impl IStable for core::sync::atomic::AtomicU64 {
     type HasExactlyOneNiche = B0;
     type ContainsIndirections = B0;
 }
+#[cfg(target_has_atomic = "64")]
 check!(core::sync::atomic::AtomicU64);
 // SAFETY: Automatic checks verify this.
 unsafe impl IStable for core::sync::atomic::AtomicUsize {
