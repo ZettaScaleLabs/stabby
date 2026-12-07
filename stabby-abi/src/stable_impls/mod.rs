@@ -867,12 +867,12 @@ unsafe impl IStable for NeverType {
 
 // Names every type a function pointer exchanges, so that two signatures only share a report if
 // they really are the same signature.
-macro_rules! signature {
+macro_rules! union {
     ($head: ident,) => {
         $head
     };
     ($head: ident, $($tail: ident,)*) => {
-        NameAggregator<$head, signature!($($tail,)*)>
+        NameAggregator<$head, union!($($tail,)*)>
     };
 }
 
@@ -900,12 +900,12 @@ macro_rules! fnstable {
         fnstable!(@oneimpl { $($impl_bounds)* } { unsafe extern "C-unwind" } "unsafe extern \"C-unwind\" fn" { $($arg_list)* } -> $return_type; @sameas $sameas);
     };
     (-> $o: ident) => {
-        fnstable!(@allimpls { < $o: IStable > } { } -> $o; @sameas signature!($o,));
-        fnstable!(@allimpls { } { } -> !; @sameas signature!(NeverType,));
+        fnstable!(@allimpls { < $o: IStable > } { } -> $o; @sameas union!($o,));
+        fnstable!(@allimpls { } { } -> !; @sameas union!(NeverType,));
     };
     ($t: ident, $($tt: ident, )* -> $o: ident) => {
-        fnstable!(@allimpls { < $o: IStable, $t: IStable, $($tt: IStable,)* > } { $t, $($tt,)* } -> $o; @sameas signature!($o, $t, $($tt,)*));
-        fnstable!(@allimpls { < $t: IStable, $($tt: IStable,)* > } { $t, $($tt,)* } -> !; @sameas signature!(NeverType, $t, $($tt,)*));
+        fnstable!(@allimpls { < $o: IStable, $t: IStable, $($tt: IStable,)* > } { $t, $($tt,)* } -> $o; @sameas union!($o, $t, $($tt,)*));
+        fnstable!(@allimpls { < $t: IStable, $($tt: IStable,)* > } { $t, $($tt,)* } -> !; @sameas union!(NeverType, $t, $($tt,)*));
         fnstable!($($tt,)* -> $o);
     };
 }
