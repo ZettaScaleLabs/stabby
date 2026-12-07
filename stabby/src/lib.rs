@@ -26,9 +26,12 @@
 extern crate core;
 
 pub use stabby_abi::{
-    assert_unchecked, dynptr, dynref_static, export, import, stabby, unreachable_unchecked,
-    vtmacro as vtable,
+    assert_unchecked, dynptr, export, import, stabby, unreachable_unchecked, vtmacro as vtable,
 };
+// `dynref_static!` is `#[macro_export]`ed in `stabby-abi`, so this re-export needs the same
+// version gate as the macro itself: without it, compilers that drop the macro fail here.
+#[rustversion::since(1.78)]
+pub use stabby_abi::dynref_static;
 
 pub use stabby_abi as abi;
 

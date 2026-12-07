@@ -271,12 +271,36 @@ fn dynref_from_static_with_vtable_is_const() {
             9
         }
     }
-    static POINTEE: Zst = Zst;
-    static VTABLE: Vt = <Vt as stabby::abi::vtable::IConstConstructor<'static, Zst>>::VTABLE;
+    // `const`, not `static`: a constant may reference another constant (which gets
+    // promoted), while referencing a `static` from a `const` item needs
+    // `const_refs_to_static`, which only landed in Rust 1.83.
+    const POINTEE: Zst = Zst;
+    const VTABLE: Vt = <Vt as stabby::abi::vtable::IConstConstructor<'static, Zst>>::VTABLE;
     // SAFETY: `VTABLE` is valid as a vtable for `POINTEE`, per construction via `IConstConstructor`.
     const D: stabby::DynRef<'static, Vt> =
         unsafe { stabby::DynRef::from_static_with_vtable(&POINTEE, &VTABLE) };
     assert_eq!(D.do_stuff2(), 9);
+}
+
+// `DynRef::from_static` takes the vtable from `IConstConstructor` itself, so it's safe; it only
+// exists on nightly, where the trait can expose a reference constant. On stable the same thing
+// is spelled `dynref_static!`.
+#[rustversion::nightly]
+#[test]
+fn dynref_from_static_is_const() {
+    type Vt = stabby::vtable!(MyTrait2 + Send + Sync);
+    #[derive(Clone, Copy)]
+    struct Zst;
+    impl MyTrait2 for Zst {
+        extern "C" fn do_stuff2(&self) -> u8 {
+            9
+        }
+    }
+    // The `static` requires `DynRef: Sync`, hence the `+ Send + Sync` vtable flavour.
+    static S: stabby::DynRef<'static, Vt> = stabby::DynRef::from_static(&Zst);
+    const C: stabby::DynRef<'static, Vt> = stabby::DynRef::from_static(&Zst);
+    assert_eq!(S.do_stuff2(), 9);
+    assert_eq!(C.do_stuff2(), 9);
 }
 
 // The nested `assert_*` helpers are type-level witnesses; making them `const`

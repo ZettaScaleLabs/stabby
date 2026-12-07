@@ -192,8 +192,8 @@ pub struct DynRef<'a, Vt: 'static> {
 impl<Vt: Copy + 'static> DynRef<'static, Vt> {
     /// Create a dynamic reference from a static reference and an explicit vtable.
     ///
-    /// Prefer [`crate::dynref_static`] in `static` initializers; on stable Rust the
-    /// vtable reference must live in a real `static` (see that macro).
+    /// Prefer [`crate::dynref_static`] (stable) or [`DynRef::from_static`]
+    /// (nightly), which pick the vtable for you and can't be misused.
     ///
     /// # Safety
     ///
@@ -209,6 +209,24 @@ impl<Vt: Copy + 'static> DynRef<'static, Vt> {
         Self {
             ptr: AnonymRef::from_static(value),
             vtable,
+            unsend: core::marker::PhantomData,
+        }
+    }
+
+    /// Create a dynamic reference from a `'static` pointee, taking the vtable from
+    /// [`crate::vtable::IConstConstructor`].
+    ///
+    /// Only available on nightly: on stable Rust, `IConstConstructor` can't expose the
+    /// reference constant this needs (see [`crate::dynref_static`], which gives the vtable a
+    /// home of its own instead).
+    #[rustversion::nightly]
+    pub const fn from_static<T>(value: &'static T) -> Self
+    where
+        Vt: crate::vtable::IConstConstructor<'static, T>,
+    {
+        Self {
+            ptr: AnonymRef::from_static(value),
+            vtable: Vt::VTABLE_REF,
             unsend: core::marker::PhantomData,
         }
     }
@@ -283,11 +301,14 @@ impl<'a, Vt: Copy + 'a> DynRef<'a, Vt> {
 /// which only exists once vtables can be built in `const` context. On older
 /// compilers, build the vtable yourself and use
 /// [`DynRef::from_static_with_vtable`].
+#[rustversion::since(1.78)]
 #[macro_export]
 macro_rules! dynref_static {
     ($pointee:path as $vt:ty) => {{
-        static __STABBY_POINTEE: $pointee = $pointee;
-        static __STABBY_VTABLE: $vt =
+        // `const` rather than `static`: references to consts are promoted, so this also
+        // works in `const` items, not just `static` ones.
+        const __STABBY_POINTEE: $pointee = $pointee;
+        const __STABBY_VTABLE: $vt =
             <$vt as $crate::vtable::IConstConstructor<'static, $pointee>>::VTABLE;
         // SAFETY: `__STABBY_VTABLE` is valid as a vtable for `__STABBY_POINTEE`, per construction via `IConstConstructor`.
         unsafe { $crate::DynRef::<$vt>::from_static_with_vtable(&__STABBY_POINTEE, &__STABBY_VTABLE) }
