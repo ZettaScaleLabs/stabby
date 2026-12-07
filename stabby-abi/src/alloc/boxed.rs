@@ -429,12 +429,22 @@ impl<T, Alloc: IAlloc> core::ops::Deref for BoxedSlice<T, Alloc> {
         self.as_slice()
     }
 }
-
 impl<T, Alloc: IAlloc> core::ops::DerefMut for BoxedSlice<T, Alloc> {
     fn deref_mut(&mut self) -> &mut Self::Target {
         self.as_slice_mut()
     }
 }
+impl<T, Alloc: IAlloc> core::convert::AsRef<[T]> for BoxedSlice<T, Alloc> {
+    fn as_ref(&self) -> &[T] {
+        self.as_slice()
+    }
+}
+impl<T, Alloc: IAlloc> core::convert::AsMut<[T]> for BoxedSlice<T, Alloc> {
+    fn as_mut(&mut self) -> &mut [T] {
+        self.as_slice_mut()
+    }
+}
+
 impl<T: Eq, Alloc: IAlloc> Eq for BoxedSlice<T, Alloc> {}
 impl<T: PartialEq, Alloc: IAlloc> PartialEq for BoxedSlice<T, Alloc> {
     fn eq(&self, other: &Self) -> bool {
