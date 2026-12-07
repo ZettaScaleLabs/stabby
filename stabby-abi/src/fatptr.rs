@@ -194,7 +194,18 @@ impl<Vt: Copy + 'static> DynRef<'static, Vt> {
     ///
     /// Prefer [`crate::dynref_static`] in `static` initializers; on stable Rust the
     /// vtable reference must live in a real `static` (see that macro).
-    pub const fn from_static_with_vtable<T>(value: &'static T, vtable: &'static Vt) -> Self {
+    ///
+    /// # Safety
+    ///
+    /// The passed in `vtable` must **match `T`**, that is:
+    ///
+    /// * be valid as a vtable for `T`, so that each method pointer can accept
+    ///   the appropriate self-pointer,
+    /// * promise the correct set of traits, including unsafe auto-traits like
+    ///   `Send` and `Sync`.
+    ///
+    /// Ideally, `vtable` should be the appropriate [`crate::vtable::IConstConstructor<T>::VTABLE`].
+    pub const unsafe fn from_static_with_vtable<T>(value: &'static T, vtable: &'static Vt) -> Self {
         Self {
             ptr: AnonymRef::from_static(value),
             vtable,
@@ -278,7 +289,8 @@ macro_rules! dynref_static {
         static __STABBY_POINTEE: $pointee = $pointee;
         static __STABBY_VTABLE: $vt =
             <$vt as $crate::vtable::IConstConstructor<'static, $pointee>>::VTABLE;
-        $crate::DynRef::<$vt>::from_static_with_vtable(&__STABBY_POINTEE, &__STABBY_VTABLE)
+        // SAFETY: `__STABBY_VTABLE` is valid as a vtable for `__STABBY_POINTEE`, per construction via `IConstConstructor`.
+        unsafe { $crate::DynRef::<$vt>::from_static_with_vtable(&__STABBY_POINTEE, &__STABBY_VTABLE) }
     }};
 }
 

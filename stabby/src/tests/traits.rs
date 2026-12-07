@@ -273,8 +273,9 @@ fn dynref_from_static_with_vtable_is_const() {
     }
     static POINTEE: Zst = Zst;
     static VTABLE: Vt = <Vt as stabby::abi::vtable::IConstConstructor<'static, Zst>>::VTABLE;
+    // SAFETY: `VTABLE` is valid as a vtable for `POINTEE`, per construction via `IConstConstructor`.
     const D: stabby::DynRef<'static, Vt> =
-        stabby::DynRef::from_static_with_vtable(&POINTEE, &VTABLE);
+        unsafe { stabby::DynRef::from_static_with_vtable(&POINTEE, &VTABLE) };
     assert_eq!(D.do_stuff2(), 9);
 }
 
