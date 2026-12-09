@@ -1,5 +1,5 @@
 //
-// Copyright (c) 2023 ZettaScale Technology
+// Copyright (c) 2026 SatoshiLabs
 //
 // This program and the accompanying materials are made available under the
 // terms of the Eclipse Public License 2.0 which is available at
@@ -7,9 +7,6 @@
 // which is available at https://www.apache.org/licenses/LICENSE-2.0.
 //
 // SPDX-License-Identifier: EPL-2.0 OR Apache-2.0
-//
-// Contributors:
-//   Pierre Avital, <pierre.avital@me.com>
 //
 
 // A function pointer's report is a signature: it must name every type the pointer exchanges,
