@@ -240,3 +240,106 @@ fn async_trait() {
     }
     check(Box::new(read_task).into(), Box::new(write_task).into())
 }
+
+// `dynref_static!` reads `IConstConstructor::VTABLE`, which needs 1.78 or nightly.
+#[rustversion::since(1.78)]
+#[test]
+fn dynref_static_macro() {
+    type Vt = stabby::vtable!(MyTrait2 + Send + Sync);
+    type Ref = stabby::DynRef<'static, Vt>;
+    #[derive(Clone, Copy)]
+    struct Zst;
+    impl MyTrait2 for Zst {
+        extern "C" fn do_stuff2(&self) -> u8 {
+            9
+        }
+    }
+    static D: Ref = stabby::dynref_static!(Zst as Vt);
+    assert_eq!(D.do_stuff2(), 9);
+}
+
+// `from_static_with_vtable` is a `const fn`: a `DynRef` can be built in a
+// `const` item, not just a `static` one.
+#[rustversion::since(1.78)]
+#[test]
+fn dynref_from_static_with_vtable_is_const() {
+    type Vt = stabby::vtable!(MyTrait2);
+    #[derive(Clone, Copy)]
+    struct Zst;
+    impl MyTrait2 for Zst {
+        extern "C" fn do_stuff2(&self) -> u8 {
+            9
+        }
+    }
+    // `const`, not `static`: a constant may reference another constant (which gets
+    // promoted), while referencing a `static` from a `const` item needs
+    // `const_refs_to_static`, which only landed in Rust 1.83.
+    const POINTEE: Zst = Zst;
+    const VTABLE: Vt = <Vt as stabby::abi::vtable::IConstConstructor<'static, Zst>>::VTABLE;
+    // SAFETY: `VTABLE` is valid as a vtable for `POINTEE`, per construction via `IConstConstructor`.
+    const D: stabby::DynRef<'static, Vt> =
+        unsafe { stabby::DynRef::from_static_with_vtable(&POINTEE, &VTABLE) };
+    assert_eq!(D.do_stuff2(), 9);
+}
+
+// `DynRef::from_static` takes the vtable from `IConstConstructor` itself, so it's safe; it only
+// exists on nightly, where the trait can expose a reference constant. On stable the same thing
+// is spelled `dynref_static!`.
+#[rustversion::nightly]
+#[test]
+fn dynref_from_static_is_const() {
+    type Vt = stabby::vtable!(MyTrait2 + Send + Sync);
+    #[derive(Clone, Copy)]
+    struct Zst;
+    impl MyTrait2 for Zst {
+        extern "C" fn do_stuff2(&self) -> u8 {
+            9
+        }
+    }
+    // The `static` requires `DynRef: Sync`, hence the `+ Send + Sync` vtable flavour.
+    static S: stabby::DynRef<'static, Vt> = stabby::DynRef::from_static(&Zst);
+    const C: stabby::DynRef<'static, Vt> = stabby::DynRef::from_static(&Zst);
+    assert_eq!(S.do_stuff2(), 9);
+    assert_eq!(C.do_stuff2(), 9);
+}
+
+// The nested `assert_*` helpers are type-level witnesses; making them `const`
+// only moves 1.72's `missing_const_for_fn` suggestion up to this `#[test]` fn,
+// which can't be const.
+#[allow(clippy::missing_const_for_fn)]
+#[test]
+fn stableif_raw_ptr_vtable_is_sync() {
+    #[stabby::stabby(checked)]
+    trait RawPtrTrait {
+        extern "C" fn take(&self, p: *mut u8) -> *mut u8;
+    }
+    type Vt = stabby::vtable!(RawPtrTrait + Send + Sync);
+    fn assert_sync<T: Sync>() {}
+    fn assert_send<T: Send>() {}
+    assert_sync::<Vt>();
+    assert_send::<Vt>();
+    // `Cond` is only a type-level witness: neither `*mut ()` (neither Send nor
+    // Sync) nor `Cell<()>` (not Sync) may leak into the wrapper's auto traits.
+    fn assert_send_sync<T: Send + Sync>() {}
+    assert_send_sync::<stabby::abi::StableIf<u8, *mut ()>>();
+    assert_send_sync::<stabby::abi::StableIf<u8, core::cell::Cell<()>>>();
+}
+
+// The same vtable, const-constructed into a `static`.
+#[rustversion::since(1.78)]
+#[test]
+fn stableif_raw_ptr_vtable_in_static_dynref() {
+    #[stabby::stabby(checked)]
+    trait RawPtrStaticTrait {
+        extern "C" fn take(&self, p: *mut u8) -> *mut u8;
+    }
+    type Vt = stabby::vtable!(RawPtrStaticTrait + Send + Sync);
+    struct Z;
+    impl RawPtrStaticTrait for Z {
+        extern "C" fn take(&self, p: *mut u8) -> *mut u8 {
+            p
+        }
+    }
+    static D: stabby::DynRef<'static, Vt> = stabby::dynref_static!(Z as Vt);
+    let _ = D.take(core::ptr::null_mut());
+}

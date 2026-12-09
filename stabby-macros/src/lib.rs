@@ -110,10 +110,25 @@ pub fn stabby(stabby_attrs: TokenStream, tokens: TokenStream) -> TokenStream {
     .into()
 }
 
+/// Build the nested vtable type for a list of trait bounds.
+///
+/// Ordering matches `dynptr!` / `vtable!`: each bound is wrapped outermost-last,
+/// starting from [`VtDrop`](stabby_abi::vtable::VtDrop).
+fn vtable_type(
+    st: &proc_macro2::TokenStream,
+    bounds: impl IntoIterator<Item = syn::TraitBound>,
+) -> proc_macro2::TokenStream {
+    let mut vt = quote!(#st::vtable::VtDrop);
+    for bound in bounds {
+        vt = quote!(< dyn #bound as #st::vtable::CompoundVt<'static> >::Vt<#vt>);
+    }
+    vt
+}
+
 /// Returns the appropriate type of vtable for a trait object.
 ///
 /// Usage: `vtable!(TraitA + TraitB<Output=u16> + Send + Sync)`
-/// Note that the ordering of traits is significant.
+/// Note that the ordering of traits is significant — it must match `dynptr!`.
 ///
 /// # Panics
 /// If stabby doesn't support some of passed code
@@ -124,14 +139,13 @@ pub fn vtable(tokens: TokenStream) -> TokenStream {
         syn::punctuated::Punctuated::<TypeParamBound, syn::Token![+]>::parse_separated_nonempty
             .parse(tokens)
             .expect("couldn't parse arguments as type bounds");
-    let mut vt = quote!(#st::vtable::VtDrop);
-    for bound in bounds {
-        match bound.into() {
-            SupportedTypeParamBound::Trait(t) => vt = quote!(< dyn #t as #st::vtable::CompoundVt >::Vt<#vt>),
-            SupportedTypeParamBound::Lifetime(lt) => panic!("Cannot give lifetimes to vtables, use `Dyn<{lt}, P, Vt>` or `DynRef<{lt}, Vt> instead`"),
-        }
-    }
-    vt.into()
+    let traits = bounds.into_iter().map(|bound| match bound.into() {
+        SupportedTypeParamBound::Trait(t) => t,
+        SupportedTypeParamBound::Lifetime(lt) => panic!(
+            "Cannot give lifetimes to vtables, use `Dyn<{lt}, P, Vt>` or `DynRef<{lt}, Vt>` instead"
+        ),
+    });
+    vtable_type(&st, traits).into()
 }
 
 enum PtrType {
@@ -232,6 +246,9 @@ impl syn::parse::Parse for DynPtr {
 /// Usage: `dynptr!(Box<dyn TraitA + TraitB<Output=u16> + Send + Sync + 'a>)`
 /// Note that the ordering of traits is significant.
 ///
+/// Equivalent to wrapping [`vtable!`] in `Dyn` / `DynRef`, e.g.
+/// `dynptr!(&'a (dyn Trait + Send))` ≡ `DynRef<'a, vtable!(Trait + Send)>`.
+///
 /// # Panics
 /// If stabby doesn't support some of passed code
 #[proc_macro]
@@ -242,11 +259,8 @@ pub fn dynptr(tokens: TokenStream) -> TokenStream {
         bounds,
         lifetime,
     } = syn::parse(tokens).expect("couldn't parse dynptr input");
-    let mut vt = quote!(#st::vtable::VtDrop);
     let lifetime = lifetime.unwrap_or(syn::Lifetime::new("'static", Span::call_site()));
-    for bound in bounds {
-        vt = quote!(< dyn #bound as #st::vtable::CompoundVt<'static> >::Vt<#vt>);
-    }
+    let vt = vtable_type(&st, bounds);
     match ptr {
         PtrType::Path(path) => quote!(#st::Dyn<#lifetime, #path<()>, #vt>),
         PtrType::RefMut => quote!(#st::Dyn<#lifetime, #st::AnonymRefMut<#lifetime>, #vt>),
