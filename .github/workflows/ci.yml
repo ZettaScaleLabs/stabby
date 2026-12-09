@@ -168,7 +168,7 @@ jobs:
         with:
           command: clean
 
-  # The no-`std` build (`alloc-rs` only). `/check-32bits` covers 32-bit with `std`.
+  # The no-`std` build (`alloc-rs` only). `check-32bits` covers 32-bit with `std`.
   check-no-std:
     name: Run checks on ${{ matrix.os }} without std
     runs-on: "${{ matrix.os }}"
