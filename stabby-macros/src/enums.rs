@@ -287,7 +287,7 @@ pub fn stabby(
     };
     layout = quote!(#st::Tuple<#reprid, #layout>);
     report.tyty = crate::Tyty::Enum(trepr);
-    let report_bounds = report.bounds();
+    let report_bounds = report.bounds(&ident, &generics);
     let ctype = cfg!(feature = "experimental-ctypes").then(|| {
         let ctype = report.crepr();
         quote! {type CType = #ctype;}
@@ -556,7 +556,7 @@ pub(crate) fn repr_stabby(
     let bounds2 = generics.where_clause.as_ref().map(|c| &c.predicates);
     let bounds = quote!(#bounds #bounds2);
 
-    let report_bounds = report.bounds();
+    let report_bounds = report.bounds(ident, generics);
     let enum_as_struct = quote! {
         #(#attrs)*
         #vis struct #ident #generics (#result) where #report_bounds #bounds;

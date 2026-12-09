@@ -221,7 +221,7 @@ pub fn stabby(
             };
         }
     });
-    let report_bounds = report.bounds();
+    let report_bounds = report.bounds(&ident, &generics);
     let ctype = cfg!(feature = "experimental-ctypes").then(|| {
         if matches!(repr, Some(AllowedRepr::Align(_))) {
             return quote! {type CType = Self;};

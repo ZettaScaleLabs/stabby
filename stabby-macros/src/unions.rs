@@ -86,7 +86,7 @@ pub fn stabby(
             ty,
         );
     }
-    let report_bounds = report.bounds();
+    let report_bounds = report.bounds(&ident, &generics);
     let ctype = cfg!(feature = "experimental-ctypes").then(|| {
         quote! {type CType = <#layout as #st::IStable>::CType;}
     });

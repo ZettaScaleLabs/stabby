@@ -310,6 +310,44 @@ impl ToTokens for Tyty {
         tokens.extend(tyty);
     }
 }
+
+/// Decides which field types need their `IStable` bound spelled out in the generated impls.
+///
+/// A type that only varies in lifetimes (`Str<'a>`, `Slice<'a, u8>`...) is `IStable` for *every*
+/// instantiation, so the compiler proves the bound from the concrete impl on its own. Spelling the
+/// bound out anyway turns it into an *assumed* clause, and an assumption never tells rustc what the
+/// associated types are: layout computations over it (which `stabby::option::Option<T>` and
+/// `stabby::result::Result<T, E>` rely on) then stop resolving even though the very same
+/// computation works without the assumption.
+///
+/// Generic type and const parameters do need the bound: the impl has to be assumed for them.
+/// The annotated type's own name is also kept so that self-recursive fields don't have to prove
+/// their `IStable`-ness from a cycle.
+pub(crate) struct BoundCtx {
+    parameterized: HashSet<String>,
+}
+impl BoundCtx {
+    fn new(ident: &syn::Ident, generics: &syn::Generics) -> Self {
+        let mut parameterized = HashSet::new();
+        parameterized.insert(ident.to_string());
+        parameterized.extend(generics.type_params().map(|param| param.ident.to_string()));
+        parameterized.extend(generics.const_params().map(|param| param.ident.to_string()));
+        Self { parameterized }
+    }
+    /// Whether `ty` mentions a generic type/const parameter of the annotated type, or the type
+    /// itself.
+    fn needs_bound(&self, ty: &syn::Type) -> bool {
+        fn scan(ts: proc_macro2::TokenStream, parameterized: &HashSet<String>) -> bool {
+            ts.into_iter().any(|tt| match tt {
+                proc_macro2::TokenTree::Ident(ident) => parameterized.contains(&ident.to_string()),
+                proc_macro2::TokenTree::Group(group) => scan(group.stream(), parameterized),
+                _ => false,
+            })
+        }
+        scan(ty.to_token_stream(), &self.parameterized)
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct Report {
     name: String,
@@ -374,25 +412,27 @@ impl Report {
         bounded_types: &mut HashSet<syn::Type>,
         mut report_bounds: proc_macro2::TokenStream,
         st: &proc_macro2::TokenStream,
+        ctx: &BoundCtx,
     ) -> proc_macro2::TokenStream {
         for (_, ty) in self.fields.iter() {
             match ty {
                 Type::Syn(ty) => {
-                    if bounded_types.insert(ty.clone()) {
+                    if ctx.needs_bound(ty) && bounded_types.insert(ty.clone()) {
                         report_bounds = quote!(#ty: #st::IStable, #report_bounds);
                     }
                 }
                 Type::Report(report) => {
-                    report_bounds = report.__bounds(bounded_types, report_bounds, st)
+                    report_bounds = report.__bounds(bounded_types, report_bounds, st, ctx)
                 }
             }
         }
         report_bounds
     }
-    pub fn bounds(&self) -> proc_macro2::TokenStream {
+    pub fn bounds(&self, ident: &syn::Ident, generics: &syn::Generics) -> proc_macro2::TokenStream {
         let st = crate::tl_mod();
         let mut bounded_types = HashSet::new();
-        self.__bounds(&mut bounded_types, quote!(), &st)
+        let ctx = BoundCtx::new(ident, generics);
+        self.__bounds(&mut bounded_types, quote!(), &st, &ctx)
     }
 
     pub fn crepr(&self) -> proc_macro2::TokenStream {
