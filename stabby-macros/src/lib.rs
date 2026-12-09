@@ -247,7 +247,7 @@ impl syn::parse::Parse for DynPtr {
 /// Note that the ordering of traits is significant.
 ///
 /// Equivalent to wrapping [`vtable!`] in `Dyn` / `DynRef`, e.g.
-/// `dynptr!(&'a dyn Trait + Send)` ≡ `DynRef<'a, vtable!(Trait + Send)>`.
+/// `dynptr!(&'a (dyn Trait + Send))` ≡ `DynRef<'a, vtable!(Trait + Send)>`.
 ///
 /// # Panics
 /// If stabby doesn't support some of passed code
