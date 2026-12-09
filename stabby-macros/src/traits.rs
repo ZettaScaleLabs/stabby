@@ -439,6 +439,7 @@ impl DynTraitFn<'_> {
         let st = crate::tl_mod();
         let Self { inputs, output, .. } = self;
         let mut cond = match output {
+            Some(Ty::Never) => quote!(()),
             Some(ty) => {
                 let mut uty = self_dependents.unselfed(ty);
                 if uty == *ty {

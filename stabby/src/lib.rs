@@ -87,6 +87,7 @@ pub mod _tutorial_ {}
 // #[cfg(test)]
 mod tests {
     mod enums;
+    mod fnptr;
     mod layouts;
     mod traits;
     mod regressions {
